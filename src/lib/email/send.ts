@@ -6,6 +6,7 @@ import type { AnalysisResult } from "../analysis/schema";
 import { reportUrl } from "../appUrl";
 import { isEmailConfigured, serverEnv } from "../env";
 import { recordEmailEvent } from "../repository";
+import { buildLifecycleEmail, type LifecycleTemplate } from "./lifecycle";
 import { buildReportEmail } from "./template";
 
 /**
@@ -105,6 +106,94 @@ export async function sendReportEmail(
       errorMessage: message,
     });
     console.error("[email] send threw", error);
+    return { sent: false, messageId: null, reason: message };
+  }
+}
+
+export interface SendLifecycleEmailInput {
+  to: string;
+  name: string;
+  locale: "en" | "ar";
+  template: LifecycleTemplate;
+  url: string;
+  analysisId: string | null;
+  topFindingTitle?: string | null;
+  packageName?: string | null;
+}
+
+/**
+ * Sends one lifecycle email.
+ *
+ * Same contract as the report email: never throws, always records what
+ * happened to `email_events`, and returns a result the caller can act on.
+ * The event type recorded is the template name, so the admin timeline shows
+ * exactly which message a lead received.
+ */
+export async function sendLifecycleEmail(
+  input: SendLifecycleEmailInput,
+): Promise<SendResult> {
+  const resend = getClient();
+
+  if (!resend) {
+    await recordEmailEvent({
+      analysisId: input.analysisId,
+      recipient: input.to,
+      eventType: input.template,
+      status: "skipped",
+      errorMessage: "RESEND_API_KEY not configured",
+    });
+    return { sent: false, messageId: null, reason: "email_not_configured" };
+  }
+
+  const { subject, html, text } = buildLifecycleEmail({
+    template: input.template,
+    name: input.name,
+    locale: input.locale,
+    url: input.url,
+    topFindingTitle: input.topFindingTitle ?? null,
+    packageName: input.packageName ?? null,
+  });
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: serverEnv.resendFromEmail,
+      to: input.to,
+      subject,
+      html,
+      text,
+    });
+
+    if (error) {
+      await recordEmailEvent({
+        analysisId: input.analysisId,
+        recipient: input.to,
+        eventType: input.template,
+        status: "failed",
+        errorMessage: error.message ?? "unknown Resend error",
+      });
+      console.error("[email] lifecycle send failed", error);
+      return { sent: false, messageId: null, reason: error.message };
+    }
+
+    await recordEmailEvent({
+      analysisId: input.analysisId,
+      recipient: input.to,
+      eventType: input.template,
+      status: "sent",
+      providerMessageId: data?.id ?? null,
+    });
+
+    return { sent: true, messageId: data?.id ?? null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    await recordEmailEvent({
+      analysisId: input.analysisId,
+      recipient: input.to,
+      eventType: input.template,
+      status: "failed",
+      errorMessage: message,
+    });
+    console.error("[email] lifecycle send threw", error);
     return { sent: false, messageId: null, reason: message };
   }
 }
