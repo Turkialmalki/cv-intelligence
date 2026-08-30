@@ -29,7 +29,10 @@ export async function GET(
 
   const report = await getReportByToken(token);
 
-  if (!report) {
+  // A revoked or expired link is indistinguishable from a wrong one here.
+  // The HTML page explains the difference to a human; an API consumer holding
+  // a dead token gets nothing back that confirms it was ever valid.
+  if (!report || report.revoked || report.expired) {
     return NextResponse.json(
       { error: { code: "NOT_FOUND", message: "Report not found." } },
       { status: 404 },

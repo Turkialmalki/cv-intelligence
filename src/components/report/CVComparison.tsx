@@ -1,14 +1,20 @@
 "use client";
 
 import { motion, useInView } from "framer-motion";
-import { ArrowDown, ArrowRight, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowRight, Lightbulb, Sparkles } from "lucide-react";
 import { useRef } from "react";
 
 import type { ComparisonLine } from "@/lib/analysis/schema";
 import { useLocale } from "@/lib/i18n/context";
 
 /**
- * Placeholder prompts inserted by the rewriter, highlighted rather than hidden.
+ * Legacy inline placeholders, highlighted rather than hidden.
+ *
+ * The rewriter no longer splices "[add measurable result]" into a sentence —
+ * the ask is carried in `opportunity` and rendered as its own block below.
+ * This splitter stays because reports analysed before that change are stored
+ * verbatim and must keep rendering sensibly; for anything analysed since, the
+ * split is a no-op.
  *
  * Two regexes on purpose: the global one is for splitting, and a separate
  * non-global one for testing. Calling .test() on a /g regex advances its
@@ -43,6 +49,30 @@ function OptimizedText({ text }: { text: string }) {
         ),
       )}
     </p>
+  );
+}
+
+/**
+ * The half of the improvement the candidate has to supply.
+ *
+ * Kept visually distinct from the rewrite above it — a dashed, accent-toned
+ * block rather than more body copy — because the two make different claims.
+ * The sentence above is finished work done from their own facts; this is an
+ * open question only they can answer, and blurring that line is how a report
+ * ends up looking like it invented a number.
+ */
+function OpportunityBlock({ text }: { text: string }) {
+  const { t } = useLocale();
+  return (
+    <div className="mt-2.5 rounded-lg border border-dashed border-accent-400 bg-accent-50 p-2.5">
+      <div className="flex items-center gap-1.5">
+        <Lightbulb className="h-3 w-3 shrink-0 text-accent-800" aria-hidden="true" />
+        <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-accent-800 rtl:tracking-normal">
+          {t.narrative.docOpportunity}
+        </span>
+      </div>
+      <p className="mt-1 text-[12px] leading-relaxed text-accent-800">{text}</p>
+    </div>
   );
 }
 
@@ -114,6 +144,7 @@ function ComparisonRow({ line, index }: { line: ComparisonLine; index: number })
             {line.note}
           </p>
         )}
+        {line.opportunity && <OpportunityBlock text={line.opportunity} />}
       </motion.div>
     </div>
   );

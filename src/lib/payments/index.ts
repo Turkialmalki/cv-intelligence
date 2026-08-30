@@ -15,6 +15,12 @@
 export interface CheckoutContext {
   /** Public report token, so the purchase can be tied back to the analysis. */
   token: string;
+  /**
+   * Our own order reference. This is what the webhook matches on, because a
+   * report token identifies a person while an order identifies a purchase —
+   * and the same person can buy twice.
+   */
+  reference?: string | null;
   email?: string | null;
   name?: string | null;
   targetRole?: string | null;
@@ -29,6 +35,8 @@ export interface NormalizedWebhookEvent {
   currency: string;
   /** Report token, when the provider echoed it back to us. */
   token: string | null;
+  /** Our order reference, when the provider echoed it back to us. */
+  orderReference: string | null;
   email: string | null;
 }
 
@@ -57,7 +65,8 @@ function withParams(base: string, context: CheckoutContext): string {
   if (!base) return "";
   try {
     const url = new URL(base);
-    url.searchParams.set("ref", context.token);
+    url.searchParams.set("ref", context.reference ?? context.token);
+    url.searchParams.set("report", context.token);
     if (context.email) url.searchParams.set("checkout[email]", context.email);
     if (context.locale) url.searchParams.set("locale", context.locale);
     return url.toString();
@@ -110,11 +119,12 @@ const manualProvider: PaymentProvider = {
       status,
       amount: typeof body.amount === "number" ? body.amount : 0,
       currency: typeof body.currency === "string" ? body.currency : "SAR",
-      token:
-        typeof body.token === "string"
-          ? body.token
-          : typeof body.ref === "string"
-            ? body.ref
+      token: typeof body.token === "string" ? body.token : null,
+      orderReference:
+        typeof body.ref === "string"
+          ? body.ref
+          : typeof body.order_reference === "string"
+            ? body.order_reference
             : null,
       email: typeof body.email === "string" ? body.email : null,
     };

@@ -4,6 +4,7 @@ import { enrichAnalysis } from "@/lib/ai";
 import { UPLOAD_LIMITS } from "@/lib/analysis/config";
 import { analyzeCV } from "@/lib/analysis/engine";
 import { analyzeRequestSchema } from "@/lib/analysis/schema";
+import { advanceLeadStatus, recordReportEvent } from "@/lib/crm/repository";
 import { sendReportEmail } from "@/lib/email/send";
 import {
   FileTooLargeError,
@@ -195,6 +196,21 @@ export async function POST(request: Request) {
     },
     result,
   });
+
+  // A self-service scan enters the same pipeline as a LinkedIn lead, so the
+  // admin sees one board rather than two. It starts further along, because
+  // the candidate already has their report.
+  if (persisted.analysisId) {
+    await recordReportEvent({
+      analysisId: persisted.analysisId,
+      leadId: persisted.leadId,
+      type: "report_created",
+      sessionId: null,
+    });
+  }
+  if (persisted.leadId) {
+    await advanceLeadStatus(persisted.leadId, "report_ready");
+  }
 
   // --- Email (best effort) ----------------------------------------------
   // Deliberately awaited but never fatal: a failed send is logged to
