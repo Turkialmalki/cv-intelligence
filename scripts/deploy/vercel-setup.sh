@@ -56,6 +56,23 @@ RUNTIME_VARS=(
   RESEND_API_KEY
   RESEND_FROM_EMAIL
   NEXT_PUBLIC_CV_SERVICE_CHECKOUT_URL
+  # Added after the first deploy attempt: each of these is read by production
+  # code and was silently absent, which is the worst shape for a config bug
+  # because every one of them degrades quietly rather than failing.
+  #
+  #   CRON_SECRET          — the follow-up endpoint fails closed without it, so
+  #                          scheduled nudges simply never send and nothing
+  #                          anywhere says so.
+  #   CAREER_AI_PROVIDER   — unset means the CV rewrite runs deterministically.
+  #   ANTHROPIC_API_KEY      The output is still a real CV, just a more
+  #                          conservative one, so the absence is invisible.
+  #   CAREER_AI_MODEL      — optional; defaults in code.
+  #   OUTREACH_SENDER_NAME — unset means outreach goes out unsigned.
+  CRON_SECRET
+  CAREER_AI_PROVIDER
+  ANTHROPIC_API_KEY
+  CAREER_AI_MODEL
+  OUTREACH_SENDER_NAME
 )
 
 read_var() {

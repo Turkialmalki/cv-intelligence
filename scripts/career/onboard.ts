@@ -55,6 +55,7 @@ import { z } from "zod";
 import { deliverPreview } from "../../src/lib/career/deliver";
 import { displayNameFromSlug, parseLinkedInProfile } from "../../src/lib/career/linkedin";
 import { generateCareerPreview } from "../../src/lib/career/pipeline";
+import { outreachSenderName } from "../../src/lib/career/sender";
 import {
   createOrGetCareerLead,
   getLatestPreviewForLead,
@@ -83,7 +84,7 @@ type Person = z.infer<typeof personSchema>;
 const args = process.argv.slice(2);
 const file = args.find((arg) => !arg.startsWith("--"));
 const send = args.includes("--send");
-const senderName = process.env.CAREER_SENDER_NAME?.trim() || null;
+const senderName = outreachSenderName();
 
 if (!file) {
   console.error(

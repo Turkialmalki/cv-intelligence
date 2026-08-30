@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireAdmin } from "@/lib/admin/guard";
 import { displayNameFromSlug, parseLinkedInProfile } from "@/lib/career/linkedin";
+import { outreachSenderName } from "@/lib/career/sender";
 import {
   careerPreviewUrl,
   generateCareerPreview,
@@ -20,7 +21,6 @@ import {
   setPreviewStatus,
 } from "@/lib/career/repository";
 import { advanceLeadStatus, updateLead } from "@/lib/crm/repository";
-import { serverEnv } from "@/lib/env";
 import type { FollowUpKind } from "@/lib/followups/engine";
 import { syncFollowUps } from "@/lib/followups/repository";
 import { tryGetServiceClient } from "@/lib/supabase/admin";
@@ -150,7 +150,7 @@ export async function generateFromLinkedInAction(
       pastedProfileText: input.profileText?.trim() || null,
       locale: input.locale,
       source: input.source,
-      senderName: senderName(),
+      senderName: outreachSenderName(),
       known: {
         name: derivedName,
         nameConfirmed: false,
@@ -226,7 +226,7 @@ export async function regeneratePreviewAction(
       pastedProfileText: profileText || null,
       locale,
       source: existing?.source ?? "linkedin",
-      senderName: senderName(),
+      senderName: outreachSenderName(),
       known: {
         name: existing?.profile?.identity.name ?? null,
         nameConfirmed: existing?.profile?.identity.nameConfirmed ?? false,
@@ -463,23 +463,6 @@ async function queueCareerFollowUps(
     console.error("[career] queueCareerFollowUps failed", error);
     return false;
   }
-}
-
-/** The operator's own name, for signing outreach. */
-function senderName(): string | null {
-  const configured = process.env.OUTREACH_SENDER_NAME?.trim();
-  if (configured) return configured;
-  // Falling back to the local part of ADMIN_EMAIL is better than an unsigned
-  // message, but only when it looks like a name rather than "info" or "admin".
-  const local = serverEnv.adminEmail.split("@")[0] ?? "";
-  const cleaned = local.replace(/[._-]+/g, " ").trim();
-  if (!cleaned || /^(admin|info|hello|contact|team|support)$/i.test(cleaned)) {
-    return null;
-  }
-  return cleaned
-    .split(" ")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 /* -------------------------------------------------------------------------- */
