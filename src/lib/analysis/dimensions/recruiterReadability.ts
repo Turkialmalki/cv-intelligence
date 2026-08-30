@@ -2,7 +2,7 @@ import { CATEGORY_WEIGHTS, THRESHOLDS } from "../config";
 import { rewriteBullet } from "../rewrite";
 import type { Finding } from "../schema";
 import { repeatedOpeners } from "../signals";
-import { truncate, wordCount } from "../text";
+import { normalizeForMatch, truncate, wordCount } from "../text";
 import {
   makeFinding,
   ScoreBudget,
@@ -154,7 +154,18 @@ export function scoreRecruiterReadability(ctx: ScoringContext): DimensionResult 
   const summarySection = doc.sectionMap.get("summary");
   if (summarySection) {
     const text = summarySection.text;
-    const firstPerson = /\b(?:i|my|me)\b/i.test(text);
+    // Arabic marks the first person with an independent pronoun ("أنا") or
+    // an attached one ("لديّ", "خبرتي"). Only the unambiguous cases are
+    // tested: Arabic conjugates the person into the verb, and treating every
+    // first-person verb as a defect would flag ordinary, correct CV Arabic.
+    // `\b` is deliberately absent from the Arabic alternatives — JavaScript's
+    // word boundary is defined over [A-Za-z0-9_] and can never match beside
+    // an Arabic letter, so a boundary there would make the test dead.
+    const firstPerson =
+      /\b(?:i|my|me)\b/i.test(text) ||
+      /(?:^|\s)(?:انا|لدي|عندي|خبرتي|مهاراتي|اعمل)(?=\s|$|[،.,؛:!؟])/.test(
+        normalizeForMatch(text),
+      );
     if (firstPerson) {
       const deduction = budget.deduct(0.75);
       findings.push(

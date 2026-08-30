@@ -4,6 +4,21 @@
  * on the same footing as an English one.
  */
 
+import { foldedList, foldedSet } from "./fold";
+import type { Severity } from "./schema";
+
+/**
+ * Note on spelling.
+ *
+ * The Arabic entries below are written the way a person writes them, with
+ * hamza, teh marbuta and shadda intact. Every lookup in the engine is
+ * performed against `normalizeForMatch` output, which folds exactly those
+ * characters away, so the sets are built through `foldedSet` and the tables
+ * stay readable. Authoring an entry in its folded spelling is therefore
+ * unnecessary — and authoring one in natural spelling is no longer a silent
+ * failure, which is what it used to be.
+ */
+
 export const SECTION_TYPES = [
   "summary",
   "experience",
@@ -99,9 +114,17 @@ export const SECTION_HEADINGS: Record<SectionType, string[]> = {
     "expertise",
     "technologies",
     "tools",
+    // Confirmed against real CVs in the 17-document calibration batch. The
+    // generalised qualifier/connective rule in `normalize.ts` also resolves
+    // these, but naming them here keeps the lexicon honest about what has
+    // actually been seen in the wild.
+    "skills and tools",
+    "skills & tools",
+    "personal skills",
     "المهارات",
     "المهارات التقنية",
     "المهارات الأساسية",
+    "المهارات الشخصية",
     "الكفاءات",
     "مجالات الخبرة",
     "الأدوات",
@@ -173,18 +196,35 @@ export const SECTION_HEADINGS: Record<SectionType, string[]> = {
 };
 
 /** Sections a competitive CV is expected to contain, with their weight. */
+/**
+ * The sections a CV is scored against.
+ *
+ * `weight` and `severity` are deliberately independent. Weight is what the
+ * absence costs the score; severity is what it says about the document. They
+ * used to be derived from one another — `required` implied `critical` — which
+ * meant a missing Education *heading* was reported at the same severity as an
+ * unreadable experience section, and the recommendation engine, which reads
+ * severity, could not tell a rebuild from a heading.
+ *
+ * Calibrated against 17 real CVs (see `scripts/qa/shadow.ts`): missing
+ * Education was critical on 6 of them, and every one of those CVs stated its
+ * education — it simply sat under a combined heading or inside another
+ * section. `required` still drives the wording, because these sections really
+ * are the ones a parser maps into dedicated fields.
+ */
 export const EXPECTED_SECTIONS: Array<{
   type: SectionType;
   weight: number;
   required: boolean;
+  severity: Severity;
 }> = [
-  { type: "summary", weight: 2, required: false },
-  { type: "experience", weight: 4, required: true },
-  { type: "education", weight: 2.5, required: true },
-  { type: "skills", weight: 2.5, required: true },
-  { type: "certifications", weight: 0.5, required: false },
-  { type: "projects", weight: 0.25, required: false },
-  { type: "languages", weight: 0.25, required: false },
+  { type: "summary", weight: 2, required: false, severity: "low" },
+  { type: "experience", weight: 4, required: true, severity: "critical" },
+  { type: "education", weight: 2.5, required: true, severity: "high" },
+  { type: "skills", weight: 2.5, required: true, severity: "high" },
+  { type: "certifications", weight: 0.5, required: false, severity: "low" },
+  { type: "projects", weight: 0.25, required: false, severity: "low" },
+  { type: "languages", weight: 0.25, required: false, severity: "low" },
 ];
 
 /** Conventional reading order recruiters and parsers expect. */
@@ -201,7 +241,7 @@ export const CANONICAL_ORDER: SectionType[] = [
   "references",
 ];
 
-export const STRONG_ACTION_VERBS = new Set<string>([
+export const STRONG_ACTION_VERBS = foldedSet([
   "accelerated", "achieved", "acquired", "administered", "advanced", "advised",
   "analyzed", "architected", "authored", "automated", "boosted", "brokered",
   "built", "captured", "centralized", "chaired", "championed", "coached",
@@ -229,7 +269,7 @@ export const STRONG_ACTION_VERBS = new Set<string>([
   "أعدت هيكلة", "دربت", "درّبت", "وسّعت", "وسعت", "أتمتت", "ضاعفت",
 ]);
 
-export const WEAK_OPENERS = new Set<string>([
+export const WEAK_OPENERS = foldedSet([
   "responsible", "responsibilities", "duties", "tasked", "worked", "helped",
   "assisted", "participated", "involved", "handled", "dealt", "did", "made",
   "used", "utilized", "supported", "attended", "familiar", "exposure",
@@ -249,7 +289,7 @@ export const FILLER_PHRASES = [
   "أتحمل ضغط العمل", "روح الفريق",
 ];
 
-export const GENERIC_SKILLS = new Set<string>([
+export const GENERIC_SKILLS = foldedSet([
   "microsoft office", "ms office", "office", "word", "excel", "powerpoint",
   "outlook", "email", "internet", "typing", "communication",
   "communication skills", "teamwork", "team work", "leadership",
@@ -328,7 +368,7 @@ export const BUSINESS_IMPACT_TERMS = [
 ];
 
 /** Tokens that never count as meaningful job-match keywords. */
-export const STOPWORDS = new Set<string>([
+export const STOPWORDS = foldedSet([
   "of", "in", "on", "to", "at", "by", "as", "or", "an", "is", "be", "it",
   "we", "us", "its", "his", "her", "him", "she", "he", "do", "does", "did",
   "up", "out", "off", "via", "per", "if", "so", "no", "yes", "may", "each",
@@ -350,7 +390,12 @@ export const STOPWORDS = new Set<string>([
   "العمل", "الشركة", "المتطلبات", "المهام", "المؤهلات", "سنوات", "خبرة",
 ]);
 
-export const MONTHS = [
+/**
+ * Month names, folded. `normalize.ts` compiles these into an alternation that
+ * is tested against canonicalised text, so the Hijri months in particular
+ * ("جمادى", "ذو القعدة", "ذو الحجة") only match once folded.
+ */
+export const MONTHS = foldedList([
   "january", "february", "march", "april", "may", "june", "july", "august",
   "september", "october", "november", "december",
   "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct",
@@ -359,7 +404,18 @@ export const MONTHS = [
   "أغسطس", "اغسطس", "سبتمبر", "أكتوبر", "اكتوبر", "نوفمبر", "ديسمبر",
   "محرم", "صفر", "ربيع", "جمادى", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة",
   "ذو الحجة",
-];
+]);
+
+/**
+ * The Hijri month names, folded. A Hijri year is only trusted when one of
+ * these (or an explicit "هـ" marker) appears on the same line — see
+ * `parseDateRange`. Without that guard, an ordinary figure like "1440 orders"
+ * would be read as a date.
+ */
+export const HIJRI_MONTHS = foldedList([
+  "محرم", "صفر", "ربيع", "جمادى", "رجب", "شعبان", "رمضان", "شوال",
+  "ذو القعدة", "ذو الحجة", "هجري",
+]);
 
 export const PRESENT_TERMS = [
   "present", "current", "now", "to date", "ongoing",

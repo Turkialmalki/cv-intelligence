@@ -12,7 +12,10 @@ import {
 } from "./__fixtures__/cvs";
 import { CATEGORY_WEIGHTS, TOTAL_POINTS, classify } from "./config";
 import { analyzeCV, assessCondition, computePotentialScore } from "./engine";
+import { rewriteBullet, rewriteSummary } from "./rewrite";
+import { normalizeCV } from "./normalize";
 import { analysisResultSchema, type Category } from "./schema";
+import { hasMetric } from "./signals";
 
 const categoryScore = (
   result: ReturnType<typeof analyzeCV>,
@@ -373,5 +376,133 @@ describe("findings", () => {
     // Priorities must be ordered by impact.
     const gains = result.priorities.map((p) => p.estimatedGain);
     expect([...gains].sort((a, b) => b - a)).toEqual(gains);
+  });
+});
+
+describe("Arabic signal detection", () => {
+  // These regressed silently for a long time: JavaScript's `\b` is defined
+  // over [A-Za-z0-9_], so a word boundary next to an Arabic letter can never
+  // match. Several Arabic patterns carried one and were dead code, and
+  // hasMetric folded digits without folding orthography, so a single tanween
+  // defeated the rest. The effect was that Arabic CVs quoting real figures
+  // were scored as having no measurable results.
+  it("recognises a metric written with Arabic-Indic digits and tanween", () => {
+    expect(hasMetric("أدرت فريقًا مكوّنًا من ١٢ شخصًا عبر ٤ قنوات")).toBe(true);
+  });
+
+  it("recognises Arabic percentages and currency", () => {
+    expect(hasMetric("رفعت معدل التحويل بنسبة ٣٤٪")).toBe(true);
+    expect(hasMetric("خفضت التكاليف بمقدار ٦ مليون ريال")).toBe(true);
+  });
+
+  it("recognises Arabic counted nouns", () => {
+    expect(hasMetric("أطلقت ١٤ حملة رقمية")).toBe(true);
+    expect(hasMetric("وفرت ٣٤٠ ساعة عمل شهريًا")).toBe(true);
+  });
+
+  it("still reports no metric when an Arabic line genuinely has none", () => {
+    expect(hasMetric("مسؤول عن متابعة العملاء والرد على استفساراتهم")).toBe(false);
+    expect(hasMetric("عملت على إعداد التقارير الشهرية")).toBe(false);
+  });
+
+  it("does not regress English metric detection", () => {
+    expect(hasMetric("Reduced cost by 23%")).toBe(true);
+    expect(hasMetric("Led a team of 18")).toBe(true);
+    expect(hasMetric("SAR 4200000 in savings")).toBe(true);
+    expect(hasMetric("$1200 saved")).toBe(true);
+    expect(hasMetric("Responsible for daily tasks")).toBe(false);
+  });
+
+  it("strips Arabic filler from a rewritten bullet", () => {
+    const rewritten = rewriteBullet(
+      "ساعدت في تنظيم الفعاليات التسويقية بشكل فعال",
+      "ar",
+    );
+    expect(rewritten.text).not.toContain("بشكل فعال");
+  });
+});
+
+describe("skills extraction", () => {
+  /**
+   * "Category: item, item, item" is one of the most common ways a skills
+   * section is written, and it was being thrown away twice over. The wrap
+   * heuristic fused consecutive labelled lines into one paragraph, and the
+   * extractor then kept only the leading label and discarded the list after
+   * the colon. STRONG_CV lists thirteen skills; it was parsed as one, which
+   * then tripped the "too few skills" deduction on a CV that has plenty.
+   */
+  it("keeps every item of a labelled skills list", () => {
+    const doc = normalizeCV(STRONG_CV);
+    for (const skill of [
+      "Demand Forecasting",
+      "Inventory Management",
+      "Procurement",
+      "SQL",
+      "Power BI",
+      "Tableau",
+      "Six Sigma",
+      "Vendor Management",
+    ]) {
+      expect(doc.skills, skill).toContain(skill);
+    }
+  });
+
+  it("does not penalise a well-stocked CV for having too few skills", () => {
+    const result = analyzeCV({ text: STRONG_CV });
+    expect(result.findings.map((f) => f.id)).not.toContain("skills.too_few");
+  });
+
+  it("still takes the label when the colon introduces prose, not a list", () => {
+    const doc = normalizeCV(`Jane Smith
+jane@example.com
+
+Experience
+Engineer
+Acme - London
+2019 - 2023
+- Shipped 14 releases across 3 product lines.
+
+Skills
+Frontend Architecture: designing scalable component systems that teams reuse
+`);
+    expect(doc.skills).toContain("Frontend Architecture");
+    // The prose after the colon must not be chopped into fragments.
+    expect(doc.skills.some((s) => s.startsWith("designing"))).toBe(false);
+  });
+});
+
+describe("summary rewriting", () => {
+  it("drops a long summary that is all cliche and no fact", () => {
+    // Length is not evidence of content. This is thirty-three words and says
+    // nothing, and an earlier guard kept anything over sixteen words — so the
+    // "improved" version was the original with a metric prompt bolted on,
+    // which reads as no improvement at all.
+    const result = rewriteSummary(
+      "I am a hard working and self motivated person looking for a challenging position in a good company where I can use my skills and develop myself professionally and contribute to the success of the organization.",
+      "en",
+    );
+    expect(result.changed).toBe(true);
+    expect(result.text.toLowerCase()).not.toContain("hard working");
+    expect(result.text.toLowerCase()).not.toContain("self motivated");
+    // It prompts for a real summary rather than inventing one — and the
+    // prompt lives in `opportunity`, never spliced into the rewrite itself.
+    expect(result.needsCandidateInput).toBe(true);
+    expect(result.opportunity).not.toBeNull();
+    expect(result.text).not.toContain("[");
+  });
+
+  it("keeps a long summary that carries actual facts", () => {
+    const original =
+      "Supply chain manager with 9 years in FMCG distribution across the GCC, leading regional planning teams and vendor negotiations for a portfolio of 1,400 SKUs.";
+    const result = rewriteSummary(original, "en");
+    expect(result.text).toContain("Supply chain manager");
+    expect(result.text).toContain("9 years");
+  });
+
+  it("keeps a single cliche sentence that still carries a number", () => {
+    const original =
+      "Detail oriented analyst with 6 years of experience building reporting pipelines.";
+    const result = rewriteSummary(original, "en");
+    expect(result.text).toContain("6 years");
   });
 });

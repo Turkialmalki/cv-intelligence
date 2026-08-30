@@ -139,6 +139,13 @@ export const comparisonLineSchema = z.object({
   /** Nothing rendered here is invented; flags what changed and why. */
   issue: severitySchema.nullable(),
   note: z.string().nullable(),
+  /**
+   * A figure only the candidate can supply, kept out of `optimized` so the
+   * rewrite reads as finished work rather than a half-filled template.
+   * Optional for backward compatibility: reports analysed before this field
+   * existed are still stored and must keep rendering.
+   */
+  opportunity: z.string().nullable().default(null),
 });
 export type ComparisonLine = z.infer<typeof comparisonLineSchema>;
 

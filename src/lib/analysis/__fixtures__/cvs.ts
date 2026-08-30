@@ -195,6 +195,80 @@ linkedin.com/in/faisalalshammari
 العربية (اللغة الأم)، الإنجليزية (متقدم)
 `;
 
+/**
+ * An Arabic CV whose two-column layout was flattened by the parser: the roles
+ * kept their headers and dates, but every description landed in a detached
+ * block further down. Used to prove the ATS content-disassociation detector
+ * works on a caseless script — it was previously spelled `/^[A-Z]/`, which no
+ * Arabic line can satisfy, so this document was scored as "clean structure".
+ */
+export const ARABIC_CV_DISASSOCIATED = `خالد العتيبي
+الرياض، المملكة العربية السعودية
+khalid.alotaibi@gmail.com | ٩٦٦٥٠٥٥٥١٢٣٤+
+
+الخبرات العملية
+
+مدير مشاريع
+شركة الفيصلية القابضة - الرياض
+مارس ٢٠٢٠ - حتى الآن
+
+أخصائي مشاريع أول
+مجموعة الراجحي - جدة
+يناير ٢٠١٦ - فبراير ٢٠٢٠
+
+التعليم
+
+بكالوريوس هندسة صناعية
+جامعة الملك فهد للبترول والمعادن - الظهران
+٢٠١١ - ٢٠١٥
+
+المشاريع
+
+تابعت تنفيذ محفظة مشاريع بقيمة تتجاوز ٤٠ مليون ريال عبر ثلاث مناطق تشغيلية مختلفة.
+نسقت بين فرق التصميم والتنفيذ والمقاولين لضمان التزام الجدول الزمني المعتمد للمشروع.
+أعددت تقارير أسبوعية عن حالة المشاريع ورفعتها إلى اللجنة التنفيذية العليا للمجموعة.
+راجعت عقود المقاولين من الباطن وتفاوضت على بنود التسليم مع أكثر من عشرين مورداً.
+`;
+
+/**
+ * The shape a great many Saudi CVs actually take: Arabic prose describing the
+ * work, Latin tool names, Western digits in some places and Arabic-Indic in
+ * others, and a Hijri date on one role.
+ */
+export const MIXED_LANGUAGE_CV = `Nouf Al-Harbi | نوف الحربي
+Riyadh, Saudi Arabia
+nouf.alharbi@gmail.com | +966 50 987 6543
+
+الملخص المهني
+Data analyst بخبرة 6 سنوات في القطاع المصرفي. خفضت زمن إعداد التقارير بنسبة ٤٠٪
+وبنيت نماذج تنبؤ اعتمدها فريق المخاطر.
+
+الخبرات العملية
+
+Senior Data Analyst
+مصرف الراجحي - الرياض
+يناير 2021 - حتى الآن
+- خفضت زمن إعداد التقارير الشهرية بنسبة ٤٠٪ عبر أتمتة خطوط البيانات باستخدام Python.
+- بنيت نموذج تنبؤ بالتعثر الائتماني رفع دقة التصنيف إلى 89% على محفظة 12,000 عميل.
+- أدرت فريقًا مكوّنًا من ٥ محللين عبر ثلاثة مشاريع تحليلية متوازية.
+
+Data Analyst
+شركة الاتصالات السعودية - الرياض
+جمادى الأولى ١٤٣٨ - ديسمبر ٢٠٢٠
+- طوّرت لوحات متابعة في Power BI اعتمدتها 4 إدارات تشغيلية.
+- وفّرت 120,000 ر.س سنوياً بإلغاء تراخيص تحليلية غير مستخدمة.
+
+التعليم
+
+بكالوريوس نظم معلومات إدارية
+جامعة الأميرة نورة - الرياض
+2013 - 2017
+
+المهارات
+التحليلات: SQL, Python, Power BI, Excel
+المهارات الشخصية: القيادة، إدارة الوقت، العمل الجماعي
+`;
+
 export const JOB_DESCRIPTION_SUPPLY_CHAIN = `Senior Supply Chain Manager
 
 We are looking for a Senior Supply Chain Manager to lead our regional

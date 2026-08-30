@@ -8,33 +8,52 @@ import {
   TECHNICAL_SKILL_HINTS,
   WEAK_OPENERS,
 } from "./lexicon";
-import { normalizeForMatch, normalizeDigits } from "./text";
+import { normalizeForMatch } from "./text";
 
 /**
  * Detectors for the qualitative signals the scorers reason about.
  * Every detector is pure and deterministic.
  */
 
-/** Percentages, currency, multipliers, counts with units, time savings. */
+/**
+ * Percentages, currency, multipliers, counts with units, time savings.
+ *
+ * Matched against `normalizeForMatch` output, so every Arabic literal below is
+ * written in that canonical form: diacritics stripped, alef/ya/ta-marbuta
+ * variants folded, Arabic-Indic digits converted. That is why the terms read
+ * "ساعه" and "اسبوع" rather than "ساعة" and "أسبوع" — the folded spelling is
+ * what the matcher actually sees.
+ *
+ * Note the absence of `\b` on the Arabic patterns. JavaScript's word boundary
+ * is defined over `[A-Za-z0-9_]`, so an Arabic letter is a non-word character
+ * and `\b` before one can never match. Earlier versions of these patterns
+ * carried a leading `\b` and were therefore dead: an Arabic CV stating
+ * "أدرت فريقًا مكوّنًا من ١٢ شخصًا" scored as having no measurable result.
+ */
 const METRIC_PATTERNS: ReadonlyArray<RegExp> = [
   /\b\d+(?:\.\d+)?\s?%/, // 35%
-  /\b(?:sar|usd|aed|eur|gbp|qar|kwd|egp|\$|£|€|ر\.س|ريال|درهم|جنيه)\s?\d/i,
-  /\b\d[\d,.]*\s?(?:k|m|bn|b|million|billion|thousand|mn)\b/i,
-  /\b\d+(?:\.\d+)?\s?x\b/i, // 3x
+  /\b(?:sar|usd|aed|eur|gbp|qar|kwd|egp)\s?\d/,
+  /(?:\$|£|€)\s?\d/,
+  /\b\d[\d,.]*\s?(?:k|m|bn|b|million|billion|thousand|mn)\b/,
+  /\b\d+(?:\.\d+)?\s?x\b/, // 3x
   /\b\d[\d,]{2,}\b/, // 1,200 / 15000
-  /\b\d+\s?(?:hours?|hrs?|days?|weeks?|months?|minutes?|mins?|seconds?)\b/i,
-  /\b(?:team|group|squad)\s+of\s+\d+/i,
-  /\b\d+\s+(?:people|employees|engineers|developers|staff|members|clients|customers|users|accounts|stores|branches|projects|vendors|suppliers|countries|markets)\b/i,
-  /\b(?:top|first)\s+\d+/i,
-  // Arabic
+  /\b\d+\s?(?:hours?|hrs?|days?|weeks?|months?|minutes?|mins?|seconds?)\b/,
+  /\b(?:team|group|squad)\s+of\s+\d+/,
+  /\b\d+\s+(?:people|employees|engineers|developers|staff|members|clients|customers|users|accounts|stores|branches|projects|vendors|suppliers|countries|markets)\b/,
+  /\b(?:top|first)\s+\d+/,
+  // Arabic, in canonical (folded) spelling and without `\b`.
   /\d+\s?٪/,
-  /\b(?:فريق|فريقاً|فريقا)\s+(?:مكون|مكوّن)\s+من\s+\d+/,
-  /\d+\s?(?:مليون|ألف|الف|مليار)/,
-  /\d+\s?(?:موظف|عميل|مشروع|فرع|متجر|ساعة|يوم|شهر|أسبوع)/,
+  /(?:ر\.س|ريال|درهم|جنيه)\s?\d/,
+  /\d\s?(?:ر\.س|ريال|درهم|جنيه)/,
+  /فريقا?\s+مكونا?\s+من\s+\d+/,
+  /\d+\s?(?:مليون|الف|مليار)/,
+  /\d+\s?(?:موظف|عميل|مشروع|فرع|متجر|ساعه|يوم|شهر|اسبوع|شخص|فرد|قناه|حمله|لوحه)/,
 ];
 
 export function hasMetric(text: string): boolean {
-  const normalized = normalizeDigits(text);
+  // The canonical form, not merely digit-normalised: without Arabic folding
+  // a single tanween defeats every Arabic pattern above.
+  const normalized = normalizeForMatch(text);
   return METRIC_PATTERNS.some((re) => re.test(normalized));
 }
 

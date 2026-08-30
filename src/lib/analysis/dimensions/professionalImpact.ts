@@ -1,5 +1,4 @@
 import { CATEGORY_WEIGHTS } from "../config";
-import { SCOPE_PLACEHOLDER } from "../rewrite";
 import type { Finding } from "../schema";
 import {
   countBusinessImpactSignals,
@@ -57,11 +56,11 @@ export function scoreProfessionalImpact(ctx: ScoringContext): DimensionResult {
         recommendation:
           "State the scope you genuinely held: how many people you worked with or led, the size of what you managed, and who depended on your output.",
         exampleBefore: example,
-        exampleAfter: example
-          ? `${example.replace(/[.\s]+$/, "")} — ${
-              doc.language === "ar" ? SCOPE_PLACEHOLDER.ar : SCOPE_PLACEHOLDER.en
-            }`
-          : null,
+        // No "after" is offered here on purpose. The only thing that would
+        // improve this line is a scope figure the candidate has and we do
+        // not, and pasting a bracketed stub onto their sentence presents a
+        // template as a rewrite. The recommendation above states the ask.
+        exampleAfter: null,
       }),
     );
   }

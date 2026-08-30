@@ -22,6 +22,32 @@ const SECTION_LABELS: Record<string, { en: string; ar: string }> = {
 };
 
 /**
+ * TODO(education-detection): two distinct, unimplemented problems, recorded
+ * from the 17-CV calibration batch. Neither is addressed here — both need a
+ * larger sample before any heuristic is justified.
+ *
+ *   A. Combined semantic headings. "EDUCATION & CERTIFICATIONS" names two
+ *      sections at once. The connective resolver in `normalize.ts` requires
+ *      every part of a joined heading to name the *same* section and so
+ *      correctly refuses to guess, leaving the section undetected. That
+ *      safety rule must not be weakened to make this case pass; the real fix
+ *      is multi-section semantic resolution, where one heading can open two
+ *      sections. Seen on 1 of 17 CVs.
+ *
+ *   B. Embedded education. "Earned a B.A. Degree in Computer Science from
+ *      King Faisal University" sits inside another section with no Education
+ *      heading of its own. The information is present; the structure is not.
+ *      A future finding should distinguish "Education missing" from
+ *      "Education present but not clearly structured", because the
+ *      recommendation and the candidate advice differ completely. Seen on 4
+ *      of 17 CVs — all four variants of one candidate's CV, so the frequency
+ *      is not yet independently evidenced.
+ *
+ * Until then `structure.missing_education` reports at `high` rather than
+ * `critical` precisely because it cannot tell these apart.
+ */
+
+/**
  * Whether the CV contains the sections a recruiter looks for, in the order
  * they expect to find them.
  */
@@ -43,11 +69,10 @@ export function scoreStructure(ctx: ScoringContext): DimensionResult {
         makeFinding({
           id: `structure.missing_${expected.type}`,
           category: CATEGORY,
-          severity: expected.required
-            ? "critical"
-            : expected.weight >= 2
-              ? "high"
-              : "low",
+          // Severity is declared per section rather than derived from
+          // `required`, so what a gap costs the score and what it says about
+          // the document can be tuned independently.
+          severity: expected.severity,
           title: `Missing section: ${label.en}`,
           description: expected.required
             ? `No "${label.en}" section was found. This is one of the sections a parser maps into dedicated database fields, and its absence means that data simply is not captured.`

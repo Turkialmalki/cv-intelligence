@@ -99,16 +99,22 @@ export function scoreAchievementStrength(ctx: ScoringContext): DimensionResult {
       makeFinding({
         id: "achievement.no_measurable_results",
         category: CATEGORY,
-        severity: "critical",
+        // High, not critical. This finding measures the *density of figures*,
+        // not whether the candidate described any achievements — that is
+        // `achievement.no_content`, which stays critical. Conflating the two
+        // told candidates whose every bullet opened with a strong action verb
+        // that their CV had no achievements, and, because the recommendation
+        // engine reads severity, pushed all of them at a full rewrite.
+        severity: "high",
         title:
           quantified.length === 0
-            ? "None of your bullets contain a measurable result"
-            : "Almost none of your bullets contain a measurable result",
-        description: `Only ${quantified.length} of ${lines.length} lines contain a number. Two candidates can describe the same job identically — the one who shows the size of the result gets the interview. Numbers are also the fastest thing a recruiter's eye lands on.`,
+            ? "Your achievements would carry further with measurable evidence"
+            : "Only a little of your experience carries measurable evidence",
+        description: `${quantified.length} of ${lines.length} lines include a figure. Your experience describes real contributions — what a reader cannot see yet is their size. Where a number exists, it is the fastest thing a recruiter's eye lands on, and it is what separates two candidates who describe the same job in the same words.`,
         evidence: truncate(example, 200),
         deduction,
         recommendation:
-          "Add a real figure to your strongest 5–8 bullets: a percentage, an amount, a headcount, a time saved, or a volume. Use only numbers you can defend in an interview — never estimate upward.",
+          "Where you have the information, add a real figure to your strongest bullets — a percentage, an amount, a headcount, a time saved, or a volume. Use only numbers you can evidence in an interview. If you do not have a figure for something, leave the line as it is rather than estimating: an unsupported number is worse than none.",
         exampleBefore: example,
         exampleAfter: rewritten.text,
       }),
@@ -122,12 +128,12 @@ export function scoreAchievementStrength(ctx: ScoringContext): DimensionResult {
         id: "achievement.few_measurable_results",
         category: CATEGORY,
         severity: "high",
-        title: "Most of your bullets have no number in them",
-        description: `${quantified.length} of ${lines.length} lines (${Math.round(ratio * 100)}%) contain a measurable result. You are already doing this in places — the gap is consistency.`,
+        title: "Measurable evidence appears in some of your experience, not most",
+        description: `${quantified.length} of ${lines.length} lines (${Math.round(ratio * 100)}%) carry a figure. You are already doing this in places — the gap is consistency rather than substance.`,
         evidence: truncate(example, 200),
         deduction,
         recommendation:
-          "Aim for roughly half of your bullets to carry a figure. Apply it first to your most recent role, which gets read most closely.",
+          "Where the information is available to you, aim for roughly half of your bullets to carry a figure. Apply it first to your most recent role, which gets read most closely. Leave a line unquantified rather than estimating a number you cannot evidence.",
         exampleBefore: example,
         exampleAfter: rewritten.text,
       }),

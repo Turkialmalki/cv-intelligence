@@ -1,5 +1,6 @@
 import {
   CANONICAL_ORDER,
+  HIJRI_MONTHS,
   MONTHS,
   PRESENT_TERMS,
   SECTION_HEADINGS,
@@ -9,6 +10,7 @@ import {
 import type { CVLanguage } from "./schema";
 import {
   containsArabic,
+  foldedSet,
   isBulletLine,
   normalizeDigits,
   normalizeForMatch,
@@ -124,6 +126,59 @@ const HEADING_LOOKUP: Map<string, SectionType> = (() => {
   return map;
 })();
 
+/**
+ * Qualifier words that decorate a heading without changing which section it
+ * names. English ones precede the noun ("Personal Skills"), Arabic ones
+ * follow it ("المهارات الشخصية"), so they are removed from anywhere in the
+ * heading rather than from one end.
+ *
+ * The list is closed on purpose: stripping a qualifier can only ever map a
+ * heading onto an alias the lexicon already defines, so this can introduce a
+ * wrong section only if a qualifier is itself meaningful — which is why words
+ * like "language" or "work" are deliberately absent.
+ */
+const HEADING_QUALIFIERS = foldedSet([
+  "personal", "professional", "technical", "core", "key", "main",
+  "general", "additional", "other", "relevant", "primary", "my",
+  "الشخصية", "المهنية", "التقنية", "الأساسية", "الرئيسية",
+  "الإضافية", "العامة",
+]);
+
+/** Connectives joining two names for the same section ("Skills and Tools"). */
+const HEADING_CONNECTIVE = /\s*(?:&|\+|\/|,|\band\b)\s*/;
+
+/**
+ * Resolves a heading the lexicon does not list verbatim.
+ *
+ * Two shapes, both of which only ever resolve *through* existing aliases:
+ *
+ *   * every connective-separated part names the same section — "Skills and
+ *     Tools", where "skills" and "tools" are both already skills aliases;
+ *   * the heading is an existing alias wearing a qualifier — "Personal
+ *     Skills".
+ *
+ * Enumerating these combinations is what the lexicon was doing, and it is why
+ * three CVs in a seventeen-document batch were told no skills could be
+ * extracted from a document that plainly listed them.
+ */
+function matchDecoratedHeading(key: string): SectionType | null {
+  const parts = key.split(HEADING_CONNECTIVE).filter(Boolean);
+  if (parts.length > 1) {
+    const types = parts.map((part) => HEADING_LOOKUP.get(part.trim()));
+    const [first] = types;
+    if (first && types.every((type) => type === first)) return first;
+  }
+
+  const kept = key
+    .split(/\s+/)
+    .filter((word) => word && !HEADING_QUALIFIERS.has(word));
+  if (kept.length > 0 && kept.length < key.split(/\s+/).length) {
+    return HEADING_LOOKUP.get(kept.join(" ")) ?? null;
+  }
+
+  return null;
+}
+
 /** A heading is a short, standalone line matching a known alias. */
 function matchHeading(line: string): SectionType | null {
   const stripped = line
@@ -136,7 +191,9 @@ function matchHeading(line: string): SectionType | null {
   if (direct) return direct;
   // Tolerate headings with decorative separators, e.g. "— EXPERIENCE —".
   const inner = key.replace(/^[^a-z؀-ۿ]+|[^a-z؀-ۿ]+$/g, "");
-  return HEADING_LOOKUP.get(inner) ?? null;
+  const decorated = HEADING_LOOKUP.get(inner);
+  if (decorated) return decorated;
+  return matchDecoratedHeading(inner);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -156,6 +213,16 @@ function matchHeading(line: string): SectionType | null {
  * full column width and ended mid-thought. Headings, bullets and role headers
  * are never absorbed.
  */
+/**
+ * "Analytics: SQL, Power BI, Excel" — a self-contained labelled entry.
+ *
+ * The label is bounded so that an ordinary sentence containing a colon well
+ * into it is not mistaken for one.
+ */
+function startsLabelledEntry(line: string): boolean {
+  return /^[^:：]{2,44}[:：]\s*\S/.test(line);
+}
+
 function joinWrappedLines(rawLines: string[]): string[] {
   const lines = rawLines.map((l) => l.trim());
 
@@ -186,7 +253,14 @@ function joinWrappedLines(rawLines: string[]): string[] {
       matchHeading(line) === null &&
       matchHeading(previous) === null &&
       // A line carrying its own dates is a new role, not a continuation.
-      parseDateRange(line) === null;
+      parseDateRange(line) === null &&
+      // Nor is a line that opens its own "Label: value" entry. Skills
+      // sections are commonly three or four such lines in a row, none of
+      // which ends in punctuation, so the wrap heuristic used to fuse the
+      // whole block into a single line — after which only the first label
+      // survived extraction and a CV listing thirteen skills was scored as
+      // listing one.
+      !startsLabelledEntry(line);
 
     if (isContinuationCandidate) {
       output[output.length - 1] = `${previous} ${line}`;
@@ -220,14 +294,29 @@ const URL_RE = new RegExp(
   "i",
 );
 
-const LOCATION_HINTS = [
+/**
+ * Place names, used as *supporting* evidence that a line is a location.
+ *
+ * Exported because the LinkedIn paste path needs the same judgement and was
+ * previously making it with nothing at all — which is how "Al Kharj, Riyadh,
+ * Saudi Arabia · On-site" ended up as a prospect's job title. A gazetteer can
+ * never be complete, so callers must treat a hit as one signal among several
+ * rather than as the decision itself; see `sources/classify.ts`.
+ */
+export const LOCATION_HINTS = [
   "riyadh", "jeddah", "dammam", "khobar", "mecca", "makkah", "medina",
   "madinah", "dubai", "abu dhabi", "doha", "kuwait", "manama", "muscat",
   "cairo", "amman", "beirut", "london", "new york", "saudi", "ksa", "uae",
   "qatar", "bahrain", "oman", "egypt", "jordan", "remote",
+  // Additional Saudi governorates and cities. Added because the paste path
+  // now consults this list; each is a place, not a role.
+  "al kharj", "kharj", "buraidah", "tabuk", "abha", "taif", "hail",
+  "najran", "jazan", "yanbu", "jubail", "qassim", "eastern province",
   "الرياض", "جدة", "الدمام", "الخبر", "مكة", "المدينة", "دبي", "أبوظبي",
   "الدوحة", "الكويت", "المنامة", "مسقط", "القاهرة", "عمان", "بيروت",
   "السعودية", "الإمارات", "قطر", "البحرين", "عن بعد",
+  "الخرج", "بريدة", "تبوك", "أبها", "الطائف", "حائل", "نجران", "جازان",
+  "ينبع", "الجبيل", "القصيم", "المنطقة الشرقية",
 ];
 
 function looksLikeName(line: string): boolean {
@@ -312,6 +401,26 @@ function extractContact(lines: CVLine[]): ContactSignals {
 /* -------------------------------------------------------------------------- */
 
 const YEAR_RE = /\b(19[7-9]\d|20[0-4]\d)\b/g;
+/**
+ * Hijri years in the range a working CV can plausibly carry (roughly
+ * 1979–2038 Gregorian).
+ */
+const HIJRI_YEAR_RE = /\b(1[3-4]\d\d)\b/g;
+const HIJRI_MARKER_RE = new RegExp(
+  `(?:${HIJRI_MONTHS.map((m) => m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}|هـ)`,
+);
+
+/**
+ * Approximate Hijri → Gregorian conversion.
+ *
+ * The lunar year is about 354 days, so the two calendars drift by roughly one
+ * year every 33. This is accurate to within a year, which is all the engine
+ * needs: it reasons about tenure and gaps in whole years, never about exact
+ * dates.
+ */
+function hijriToGregorian(year: number): number {
+  return Math.floor(year - year / 33 + 622);
+}
 const MONTH_ALTERNATION = MONTHS.map((m) =>
   m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
 ).join("|");
@@ -323,7 +432,23 @@ const DATE_LINE_RE = new RegExp(
 export function parseDateRange(line: string): DateRange | null {
   const normalized = normalizeForMatch(line);
   if (!DATE_LINE_RE.test(normalized)) return null;
-  const years = [...line.matchAll(YEAR_RE)].map((m) => Number(m[1]));
+  // Years come off the *normalised* string, not the raw line. `YEAR_RE` is
+  // ASCII-only, so reading the raw line meant an Arabic CV dated "٢٠١٩ - ٢٠٢٣"
+  // passed the test above (which sees folded text) and then yielded no years
+  // at all — the range was dropped, and with it every tenure, gap and
+  // date-structure signal that depends on it.
+  let years = [...normalized.matchAll(YEAR_RE)].map((m) => Number(m[1]));
+
+  // A Hijri-dated role ("جمادى الأولى ١٤٣٨ - ذو الحجة ١٤٤١") carries no year
+  // in the Gregorian range, so it used to parse as no range at all and the
+  // role lost its dates entirely. Hijri years are only read when the line
+  // also names a Hijri month or carries the "هـ" marker, so an ordinary
+  // figure in that numeric range is not mistaken for a date.
+  if (years.length === 0 && HIJRI_MARKER_RE.test(normalized)) {
+    years = [...normalized.matchAll(HIJRI_YEAR_RE)]
+      .map((m) => Number(m[1]))
+      .map(hijriToGregorian);
+  }
   const isCurrent = PRESENT_TERMS.some((t) =>
     normalized.includes(normalizeForMatch(t)),
   );
@@ -404,6 +529,16 @@ function buildExperienceEntries(section: CVSection | undefined): ExperienceEntry
 /* Skills                                                                     */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Delimiters separating items in a skills list, Latin and Arabic.
+ *
+ * The double-hyphen and em-dash forms are spaced on both sides deliberately.
+ * A bare hyphen cannot be a delimiter here — it is the join in "Full-Stack"
+ * and "e-commerce", and the separator in "2016-2026" — so only the spaced
+ * runs, which no compound word produces, are treated as separators.
+ */
+const SKILL_DELIMITERS = /\s+(?:--+|—)\s+|[,،|/·•;؛]+/;
+
 /** Rejects the sentence fragments a naive comma-split pulls out of prose. */
 function isPlausibleSkill(candidate: string): boolean {
   const skill = candidate.trim();
@@ -446,22 +581,199 @@ function extractSkills(section: CVSection | undefined): string[] {
   };
 
   for (const line of section.lines) {
-    const labelled = line.text.match(/^(.{2,44}?)\s*[:：]\s*\S/);
+    const labelled = line.text.match(/^(.{2,44}?)\s*[:：]\s*(\S.*)$/);
 
-    if (labelled?.[1] && wordCount(labelled[1]) <= 5) {
-      // The label is the competency; split it on conjunctions only.
-      for (const part of labelled[1].split(/\s*[&+/]\s*|\s+and\s+/i)) {
-        push(part);
+    if (labelled?.[1] && labelled[2] && wordCount(labelled[1]) <= 5) {
+      const remainder = labelled[2];
+      const items = remainder
+        .split(SKILL_DELIMITERS)
+        .map((part) => part.trim())
+        .filter(Boolean);
+
+      // "Analytics: SQL, Power BI, Tableau" is a category heading followed by
+      // a list; the skills are the items, and the label is a filing category
+      // rather than a competency. "Frontend Architecture: designing scalable
+      // systems using…" is a competency followed by prose, where the reverse
+      // is true and splitting the prose yields sentence fragments.
+      //
+      // Treating every colon line as the second shape used to discard whole
+      // skills sections — the near-universal "Category: a, b, c" format —
+      // leaving a CV that listed thirteen skills scored as listing three.
+      const looksLikeList =
+        items.length >= 2 && items.every((item) => wordCount(item) <= 4);
+
+      if (looksLikeList) {
+        for (const item of items) push(item);
+      } else {
+        // The label is the competency; split it on conjunctions only.
+        for (const part of labelled[1].split(/\s*[&+/]\s*|\s+and\s+/i)) {
+          push(part);
+        }
       }
       continue;
     }
 
-    for (const part of line.text.split(/[,،|/·•;؛]+/)) {
+    for (const part of line.text.split(SKILL_DELIMITERS)) {
       push(part);
     }
   }
 
   return items;
+}
+
+/**
+ * Whether a line reads as a delimiter-separated list of skills.
+ *
+ * Deliberately strict. This is the test that decides whether orphaned text is
+ * adopted into the skills section, so it has to reject an ordinary sentence
+ * that happens to contain commas.
+ */
+function looksLikeSkillList(line: string): { ok: boolean; delimiter: string } {
+  const text = line.trim();
+  const miss = { ok: false, delimiter: "" };
+
+  if (!text || text.length > 300) return miss;
+  // Contact details and links are not skills, whatever they are next to.
+  if (/[@]|https?:\/\/|www\./i.test(text)) return miss;
+  if (parseDateRange(text) !== null) return miss;
+  // A sentence, not a list.
+  if (/[.!?؟]\s/.test(text)) return miss;
+
+  const delimiter = [" -- ", " — ", "|", ",", "،", ";", "؛", "·", "•", "/"]
+    .map((candidate) => ({
+      candidate,
+      count: text.split(candidate).length - 1,
+    }))
+    .sort((a, b) => b.count - a.count)[0];
+
+  if (!delimiter || delimiter.count < 2) return miss;
+
+  const parts = text
+    .split(SKILL_DELIMITERS)
+    .map((part) => part.trim().replace(/[.,;،؛]+$/, "").trim())
+    .filter(Boolean);
+
+  if (parts.length < 3) return miss;
+
+  const plausible = parts.filter(isPlausibleSkill).length;
+  // Every item has to look like a skill, bar one. A block where a third of
+  // the entries are sentence fragments is prose that happens to have commas.
+  if (plausible < parts.length - 1) return miss;
+
+  return { ok: true, delimiter: delimiter.candidate };
+}
+
+/**
+ * Whether a line is a stacked column label rather than content.
+ *
+ * Either a heading the lexicon knows, or the shape of one: a few capitalised
+ * words carrying no data, no punctuation and no delimiters.
+ */
+function isColumnLabel(line: string): boolean {
+  const text = line.trim();
+  if (!text) return false;
+  if (matchHeading(text) !== null) return true;
+
+  if (text.length > 30 || wordCount(text) > 3) return false;
+  if (/\d|[@:;,،|/•·]|https?:\/\//i.test(text)) return false;
+  if (/[.!?؟]/.test(text)) return false;
+  // Latin labels are capitalised; Arabic has no case, so it is exempt.
+  if (!containsArabic(text) && !/^[A-Z]/.test(text)) return false;
+  return true;
+}
+
+/** How far back the sidebar scan will look, in lines and in headings. */
+const SIDEBAR_MAX_LINES = 4;
+const SIDEBAR_MAX_HEADINGS = 8;
+
+/**
+ * Recovers a skills list that a sidebar layout placed *before* its heading.
+ *
+ * A two-column CV flattens into one stream, and PDF producers commonly emit
+ * the content column first and the heading column after it, so the document
+ * arrives as
+ *
+ *     Communication -- Time Management -- Teamwork
+ *     Data Entry -- Data Auditing
+ *     Contact
+ *     Skills
+ *     Languages
+ *
+ * The "Skills" heading is real, but its section is empty and the list sits
+ * above the whole label run. Without this the candidate is told no skills
+ * could be extracted from a CV that lists nine of them.
+ *
+ * This reads the *pre-join* lines on purpose. `joinWrappedLines` sees a long
+ * unpunctuated content line followed by a short label and quite reasonably
+ * treats the label as a wrapped continuation, gluing "Contact" onto the end
+ * of the skills list — which is exactly the structure this needs to inspect.
+ *
+ * The guards are what make this safe rather than a licence to adopt any
+ * nearby text: it runs only when a skills heading exists *and* its section is
+ * empty, it only steps over lines that are themselves column labels, it stops
+ * the moment the delimiter changes or a line stops looking like a list, and
+ * it never travels more than a few lines.
+ */
+function skillsBeforeHeading(sourceLines: string[], heading: string): string[] {
+  const headingIndex = sourceLines.findIndex((line) => line === heading);
+  if (headingIndex < 0) return [];
+
+  let cursor = headingIndex - 1;
+  let skipped = 0;
+
+  // Step back over the label run this heading belongs to.
+  //
+  // The run is not all lexicon headings: a sidebar column typically stacks
+  // "Contact" and "Personal information" alongside "Skills", and neither
+  // names a section this engine models. Stepping over a line does not adopt
+  // it — only `looksLikeSkillList` can do that — so the test here just has to
+  // recognise a column label rather than prove one.
+  while (cursor >= 0 && skipped < SIDEBAR_MAX_HEADINGS) {
+    const candidate = sourceLines[cursor] ?? "";
+    if (!candidate) return [];
+    if (!isColumnLabel(candidate)) break;
+    cursor -= 1;
+    skipped += 1;
+  }
+
+  const collected: string[] = [];
+  let delimiter: string | null = null;
+
+  while (cursor >= 0 && collected.length < SIDEBAR_MAX_LINES) {
+    const candidate = sourceLines[cursor] ?? "";
+    const shape = looksLikeSkillList(candidate);
+    if (!shape.ok) break;
+    // One block, one format. A change of delimiter is a change of subject —
+    // it is what stops the scan at the languages row sitting above.
+    if (delimiter !== null && shape.delimiter !== delimiter) break;
+    delimiter = shape.delimiter;
+    collected.unshift(candidate);
+    cursor -= 1;
+  }
+
+  if (collected.length === 0) return [];
+
+  const items: string[] = [];
+  for (const line of collected) {
+    for (const part of line.split(SKILL_DELIMITERS)) {
+      const skill = part.trim().replace(/[.,;،؛]+$/, "").trim();
+      if (isPlausibleSkill(skill)) items.push(skill);
+    }
+  }
+  return items;
+}
+
+/**
+ * The skills list, from the section itself where possible and from the
+ * sidebar fallback only when the section exists but came back empty.
+ */
+function resolveSkills(
+  section: CVSection | undefined,
+  sourceLines: string[],
+): string[] {
+  const direct = extractSkills(section);
+  if (direct.length > 0 || !section) return direct;
+  return skillsBeforeHeading(sourceLines, section.heading.trim());
 }
 
 /* -------------------------------------------------------------------------- */
@@ -513,7 +825,10 @@ export function normalizeCV(
   rawText: string,
   options: NormalizeOptions = {},
 ): CVDocument {
-  const rawLines = joinWrappedLines(rawText.split("\n"));
+  // Kept separate from the joined view: the sidebar skills fallback needs the
+  // lines as the parser emitted them, before wrapping decisions merged them.
+  const sourceLines = rawText.split("\n").map((line) => line.trim());
+  const rawLines = joinWrappedLines(sourceLines);
   const lines: CVLine[] = [];
   const sections: CVSection[] = [];
   let currentSection: CVSection | null = null;
@@ -580,7 +895,7 @@ export function normalizeCV(
     sectionMap,
     bullets: lines.filter((l) => l.isBullet),
     experience: buildExperienceEntries(experienceSection),
-    skills: extractSkills(sectionMap.get("skills")),
+    skills: resolveSkills(sectionMap.get("skills"), sourceLines),
     contact: extractContact(lines),
     formatting: analyzeFormatting(rawText, lines),
     totalWords,

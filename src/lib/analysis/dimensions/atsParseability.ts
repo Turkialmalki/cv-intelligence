@@ -1,4 +1,5 @@
 import { CATEGORY_WEIGHTS, THRESHOLDS } from "../config";
+import { containsArabic } from "../text";
 import type { Finding } from "../schema";
 import { makeFinding, ScoreBudget, type DimensionResult, type ScoringContext } from "./shared";
 
@@ -8,6 +9,12 @@ const CATEGORY = "ats_parseability" as const;
  * How reliably an applicant tracking system can turn this file back into
  * structured text. This is about machine readability, not design taste.
  */
+function startsLikeSentence(text: string): boolean {
+  const first = text.trimStart()[0];
+  if (!first) return false;
+  return /[A-Z]/.test(first) || containsArabic(first);
+}
+
 export function scoreAtsParseability(ctx: ScoringContext): DimensionResult {
   const { doc, condition } = ctx;
   const budget = new ScoreBudget(CATEGORY_WEIGHTS[CATEGORY]);
@@ -172,6 +179,11 @@ export function scoreAtsParseability(ctx: ScoringContext): DimensionResult {
   // wrong order, and it is invisible to the human author — their PDF looks
   // perfect. Reported separately from the experience-quality finding, which
   // describes the consequence rather than the cause.
+  // "Looks like a description line" cannot be spelled `/^[A-Z]/`: Arabic is
+  // caseless, so that test is unsatisfiable for an Arabic CV and this whole
+  // detector — the one that catches a two-column layout flattened into the
+  // wrong order — could only ever fire on bullets. An Arabic-initial line of
+  // eight or more words is the same evidence a capitalised Latin one is.
   const rolesWithoutBullets = doc.experience.filter(
     (entry) => entry.bullets.length === 0,
   );
@@ -182,7 +194,7 @@ export function scoreAtsParseability(ctx: ScoringContext): DimensionResult {
       // Skip the contact block, which is legitimately outside any section.
       line.index > 3 &&
       !line.text.includes("@") &&
-      (line.isBullet || /^[A-Z]/.test(line.text)),
+      (line.isBullet || startsLikeSentence(line.text)),
   );
 
   if (
