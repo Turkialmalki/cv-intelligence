@@ -64,6 +64,8 @@ const EXPECTATIONS: Array<{ table: string; columns: string; migration: string }>
     migration: "0008",
   },
   { table: "orders", columns: "preview_id", migration: "0008" },
+  { table: "career_previews", columns: "slug_suffix, slug_name", migration: "0014" },
+  { table: "career_previews", columns: "rewrite", migration: "0017" },
 ];
 
 async function main() {
@@ -89,7 +91,7 @@ async function main() {
   // to buy something.
   const { data: packages } = await supabase
     .from("service_packages")
-    .select("id, price")
+    .select("id, price, currency")
     .eq("active", true);
 
   if (packages) {
@@ -104,6 +106,27 @@ async function main() {
       );
     }
 
+    /*
+     * One currency on the pricing surface.
+     *
+     * `cv_unlock` shipped at 10 USD beside three SAR tiers, and two currencies
+     * on one page reads as a bug rather than a decision. `currency.test.ts`
+     * catches it in the source; this catches it in the live catalogue, which
+     * is where the price actually lives and where somebody editing a row in
+     * the Supabase dashboard can reintroduce it without touching the repo.
+     */
+    const foreign = packages.filter(
+      (row) => String(row.currency ?? "SAR").toUpperCase() !== "SAR",
+    );
+    if (foreign.length === 0) {
+      console.log(`  ✓ all ${packages.length} active packages are priced in SAR`);
+    } else {
+      console.log(
+        `  ✗ ${foreign.length} package(s) are not in SAR: ` +
+          foreign.map((row) => `${row.id} (${row.currency})`).join(", ") +
+          " — apply migration 0015",
+      );
+    }
   }
 
   if (missing.size > 0) {
