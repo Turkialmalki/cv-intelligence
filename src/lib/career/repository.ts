@@ -232,11 +232,25 @@ export interface CreateCareerLeadInput {
 }
 
 /**
- * Creates the lead, or returns the existing one for the same LinkedIn slug.
+ * Creates the lead, or returns the existing one for the same person.
  *
  * Reuse rather than duplicate: an operator who pastes the same URL twice a
  * month apart wants the second preview attached to the history of the first,
  * not a second row that hides the fact they have already been contacted.
+ *
+ * ## Matching on the email as well as the slug
+ *
+ * The LinkedIn slug was the only key until the batch onboarding path existed,
+ * and it is absent for anybody supplied as a name, an address and pasted CV
+ * text — which is most of a batch. Re-running the same file therefore created
+ * a second lead, a second preview and a second `sent_at`, and the "never email
+ * the same person twice" guarantee in `deliver.ts` is per preview, so it did
+ * not catch it. The observable failure is somebody receiving two cold emails
+ * about their own CV, which is the single worst outcome this funnel has.
+ *
+ * So a non-empty email is a key too. Empty string is explicitly not one: it is
+ * this schema's "not provided", and matching on it would collapse every
+ * address-less lead into one person.
  */
 export async function createOrGetCareerLead(
   input: CreateCareerLeadInput,
@@ -248,6 +262,21 @@ export async function createOrGetCareerLead(
       .from("leads")
       .select("id")
       .eq("linkedin_slug", input.linkedinSlug)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ id: string }>();
+
+    if (existing) return { leadId: existing.id, existing: true };
+  }
+
+  const email = input.email.trim();
+  if (email) {
+    const { data: existing } = await supabase
+      .from("leads")
+      .select("id")
+      // Case-insensitive: addresses are handed over in whatever case somebody
+      // typed them, and `Khalid@x.com` is not a second person.
+      .ilike("email", email)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle<{ id: string }>();
@@ -419,7 +448,7 @@ export class PreviewLookupError extends Error {
  * class of secret the token has always been.
  */
 async function getPreviewBy(
-  column: "public_token" | "slug_suffix",
+  column: "public_token" | "slug_suffix" | "id",
   value: string,
 ): Promise<CareerPreviewRecord | null> {
   const supabase = tryGetServiceClient();
@@ -485,6 +514,19 @@ async function getPreviewBy(
       error instanceof Error ? error.message : "unknown",
     );
   }
+}
+
+/**
+ * By primary key, for callers that already hold a preview row.
+ *
+ * Not a credential lookup: an id is only ever obtained by something that has
+ * already been authorised — an admin action, or the pipeline that just wrote
+ * the row. Public traffic reaches a preview by token or slug, never by id.
+ */
+export async function getPreviewById(
+  previewId: string,
+): Promise<CareerPreviewRecord | null> {
+  return getPreviewBy("id", previewId);
 }
 
 export async function getPreviewByToken(

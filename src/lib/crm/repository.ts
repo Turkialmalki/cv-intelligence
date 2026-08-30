@@ -441,23 +441,46 @@ export async function addDeliverable(input: {
  * business pulling a whole lead record — including notes the operator wrote
  * about this person — into a webhook handler.
  */
+export interface LeadContact {
+  name: string | null;
+  email: string | null;
+  locale: "en" | "ar";
+  /**
+   * The lead has asked not to be contacted.
+   *
+   * Returned here rather than looked up separately because every caller that
+   * wants an address also needs to know whether it may be used, and a consent
+   * flag that has to be fetched in a second query is a consent flag somebody
+   * eventually forgets to fetch.
+   */
+  doNotContact: boolean;
+}
+
 export async function getLeadContact(
   leadId: string,
-): Promise<{ name: string | null; email: string | null; locale: "en" | "ar" } | null> {
+): Promise<LeadContact | null> {
   const supabase = tryGetServiceClient();
   if (!supabase) return null;
 
   const { data, error } = await supabase
     .from("leads")
-    .select("name, email, locale_pref")
+    .select("name, email, locale_pref, do_not_contact")
     .eq("id", leadId)
-    .maybeSingle<{ name: string | null; email: string | null; locale_pref: string | null }>();
+    .maybeSingle<{
+      name: string | null;
+      email: string | null;
+      locale_pref: string | null;
+      do_not_contact: boolean | null;
+    }>();
 
   if (error || !data) return null;
   return {
     name: data.name,
     email: data.email,
     locale: data.locale_pref === "ar" ? "ar" : "en",
+    // Absent reads as "do not contact". A missing column or a failed default
+    // must not be the reason somebody gets mailed.
+    doNotContact: data.do_not_contact ?? true,
   };
 }
 

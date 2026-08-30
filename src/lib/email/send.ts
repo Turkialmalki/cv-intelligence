@@ -7,6 +7,7 @@ import { reportUrl } from "../appUrl";
 import { isEmailConfigured, serverEnv } from "../env";
 import { recordEmailEvent } from "../repository";
 import { buildLifecycleEmail, type LifecycleTemplate } from "./lifecycle";
+import type { RenderedEmail } from "./shell";
 import { buildReportEmail } from "./template";
 
 /**
@@ -194,6 +195,92 @@ export async function sendLifecycleEmail(
       errorMessage: message,
     });
     console.error("[email] lifecycle send threw", error);
+    return { sent: false, messageId: null, reason: message };
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Career preview                                                             */
+/* -------------------------------------------------------------------------- */
+
+export interface SendPreviewEmailInput {
+  to: string;
+  /** Rendered upstream, because building it needs the profile and analysis. */
+  email: RenderedEmail;
+  /** Recorded against the lead so the admin timeline shows the send. */
+  leadId: string;
+}
+
+/**
+ * Sends a generated preview to the person it describes.
+ *
+ * Same contract as everything else here: never throws, always records what
+ * happened, returns a result the caller acts on. The decision about *whether*
+ * this person should be emailed at all — consent, a real address, a preview
+ * that passed its quality gate, and whether one was already sent — is not made
+ * here. It is made in `career/deliver.ts`, so that no future caller can reach
+ * the provider by going around it.
+ *
+ * `analysisId` is null: a career preview is not a report analysis, and the
+ * recipient plus event type are what the timeline is read by.
+ */
+export async function sendPreviewEmail(
+  input: SendPreviewEmailInput,
+): Promise<SendResult> {
+  const eventType = "career_preview_sent";
+  const resend = getClient();
+
+  if (!resend) {
+    await recordEmailEvent({
+      analysisId: null,
+      recipient: input.to,
+      eventType,
+      status: "skipped",
+      errorMessage: "RESEND_API_KEY not configured",
+    });
+    return { sent: false, messageId: null, reason: "email_not_configured" };
+  }
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: serverEnv.resendFromEmail,
+      to: input.to,
+      subject: input.email.subject,
+      html: input.email.html,
+      text: input.email.text,
+    });
+
+    if (error) {
+      await recordEmailEvent({
+        analysisId: null,
+        recipient: input.to,
+        eventType,
+        status: "failed",
+        errorMessage: error.message ?? "unknown Resend error",
+      });
+      console.error("[email] preview send failed", error);
+      return { sent: false, messageId: null, reason: error.message };
+    }
+
+    await recordEmailEvent({
+      analysisId: null,
+      recipient: input.to,
+      eventType,
+      status: "sent",
+      providerMessageId: data?.id ?? null,
+    });
+
+    return { sent: true, messageId: data?.id ?? null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    await recordEmailEvent({
+      analysisId: null,
+      recipient: input.to,
+      eventType,
+      status: "failed",
+      errorMessage: message,
+    });
+    console.error("[email] preview send threw", error);
     return { sent: false, messageId: null, reason: message };
   }
 }

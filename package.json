@@ -21,6 +21,7 @@
     "qa:leak-check": "tsx --conditions=react-server --env-file=.env.local scripts/qa/leak-check.ts",
     "qa:export-gate": "tsx --conditions=react-server --env-file=.env.local scripts/qa/export-gate.ts",
     "qa:career": "tsx --conditions=react-server --env-file=.env.local scripts/qa/career-funnel.ts",
+    "career:onboard": "tsx --conditions=react-server --env-file=.env.local scripts/career/onboard.ts",
     "create:admin": "tsx --env-file=.env.local scripts/create-admin.ts"
   },
   "dependencies": {
