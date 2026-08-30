@@ -37,7 +37,14 @@ interface LocaleContextValue {
 
 const LocaleContext = createContext<LocaleContextValue | null>(null);
 
-const STORAGE_KEY = "cv-intelligence.locale";
+/**
+ * Exported so a page can tell whether the visitor has ever made an explicit
+ * choice. A report prepared in Arabic should open in Arabic — but only for a
+ * reader who has not already chosen otherwise.
+ */
+export const LOCALE_STORAGE_KEY = "cv-intelligence.locale";
+
+const STORAGE_KEY = LOCALE_STORAGE_KEY;
 
 export function LocaleProvider({
   children,

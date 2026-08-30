@@ -61,6 +61,10 @@ export const serverEnv = {
   get paymentWebhookSecret() {
     return optional("PAYMENT_WEBHOOK_SECRET");
   },
+  /** Shared secret protecting the scheduled follow-up endpoint. */
+  get cronSecret() {
+    return optional("CRON_SECRET");
+  },
 } as const;
 
 /** True when Supabase is configured well enough to persist a report. */

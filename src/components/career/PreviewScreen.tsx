@@ -1,0 +1,225 @@
+import {
+  CareerPreviewExperience,
+  type CareerPreviewData,
+} from "@/components/career/CareerPreviewExperience";
+import { PreviewUnavailable } from "@/components/career/PreviewUnavailable";
+import { buildArtifacts } from "@/lib/career/artifacts";
+import { buildFullCVDocument } from "@/lib/career/artifacts/fullCv";
+import {
+  generateIntelligence,
+  sanitizeIntelligence,
+} from "@/lib/career/intelligence";
+import { buildHeroCopy, buildPersonalNote } from "@/lib/career/note";
+import { greetingName } from "@/lib/career/profile";
+import type { CareerPreviewRecord } from "@/lib/career/repository";
+import { paidPackagesForLead } from "@/lib/career/repository";
+import { rewriteCareerDocument } from "@/lib/career/rewrite";
+import {
+  toShowroomFullCV,
+  toShowroomIntelligence,
+  toShowroomOffer,
+  toShowroomPresence,
+} from "@/lib/career/showroomContract";
+import { isUsableJobTitle } from "@/lib/career/sources/classify";
+import { themeLabel } from "@/lib/career/themes";
+import { buildVisualTheme } from "@/lib/career/visualTheme";
+import { previewWatermarkLabel } from "@/lib/career/watermark";
+import { getServicePackages } from "@/lib/packages";
+
+/**
+ * One preview, rendered.
+ *
+ * Extracted so the two routes that can reach a showroom — the friendly
+ * `/wessam-alsolami-…` URL and the original `/career/<token>` one — are
+ * genuinely the same page rather than two copies that drift. Whichever
+ * credential the reader arrived with, everything from here down is identical,
+ * including what is withheld.
+ *
+ * Note what is *not* passed to the client: the evidence corpus and the raw
+ * profile. The browser receives derived statements and generated artifacts,
+ * so a prospect's source material never leaves the server even behind their
+ * own link.
+ */
+export async function PreviewScreen({
+  preview,
+}: {
+  preview: CareerPreviewRecord;
+}) {
+  // Revoked, expired or archived is a different situation from a wrong URL:
+  // the person holding it was genuinely sent it, so they get an explanation.
+  if (preview.revoked || preview.expired || preview.status === "archived") {
+    return <PreviewUnavailable locale={preview.locale} />;
+  }
+
+  // A preview held for review has not been checked yet and must not be shown
+  // to the person it describes.
+  if (
+    preview.status !== "ready" ||
+    !preview.profile ||
+    !preview.analysis ||
+    !preview.intelligence ||
+    !preview.offer
+  ) {
+    return <PreviewUnavailable locale={preview.locale} />;
+  }
+
+  /*
+   * Packages and purchases, fetched together.
+   *
+   * `paidPackagesForLead` is what turns this from a landing page into
+   * something closer to an account: after a purchase the same URL shows the
+   * CV as owned rather than continuing to sell it.
+   *
+   * It is also the authorisation boundary for anything paid. The credential
+   * in the URL admits the reader to *their preview*; it never decides what
+   * paid content exists in the response. That is read from settled orders,
+   * here, on the server.
+   */
+  const [packages, purchasedPackageIds] = await Promise.all([
+    getServicePackages({ includeUpsells: true }),
+    paidPackagesForLead(preview.leadId),
+  ]);
+
+  /*
+   * Stored intelligence is sanitised on the way out.
+   *
+   * Previews generated before the role classifier existed carry whatever the
+   * parser inferred at the time, and the raw source is not retained, so they
+   * cannot be regenerated. Filtering here means an existing link stops
+   * showing a location as its reader's job title on the next page load.
+   */
+  const stored = sanitizeIntelligence(
+    preview.intelligence,
+    preview.profile.identity.name,
+  );
+
+  /*
+   * If sanitising removed the whole positioning, rebuild it from the profile.
+   *
+   * The stored proposal is what the operator approved and is preferred. But a
+   * preview generated before the role classifier existed can carry a
+   * positioning that is *entirely* junk — one stored proposal was the
+   * prospect's own name — and stripping it leaves the artifacts with no
+   * headline at all. Regenerating is deterministic and runs the current
+   * guards, so it yields the evidenced domain instead of nothing.
+   */
+  const intelligence = stored.headline.proposed.trim()
+    ? stored
+    : sanitizeIntelligence(
+        generateIntelligence(preview.profile, preview.analysis),
+        preview.profile.identity.name,
+      );
+
+  /*
+   * The artifacts are derived here rather than persisted with the preview.
+   *
+   * They are a pure function of the stored profile and intelligence, so
+   * recomputing them per request means an improvement to a generator reaches
+   * every preview already in the wild — including links a prospect has open —
+   * without a migration or a regeneration pass.
+   */
+  const artifacts = buildArtifacts(preview.profile, intelligence);
+  const firstName = greetingName(preview.profile);
+
+  /*
+   * The whole rebuilt CV.
+   *
+   * The stored rewrite is preferred and is what a preview generated by the
+   * current pipeline carries — it was produced once, section by section, and
+   * every line in it has passed the grounding gate. Recomputing it here would
+   * mean model calls on every page view and a document that changed between
+   * visits.
+   *
+   * Previews generated before 0017 have no stored rewrite. Rather than showing
+   * them nothing, they fall back to the deterministic rewriter, which is pure,
+   * fast and gives the same result on every request — the same reasoning that
+   * makes the artifacts above safe to derive per request.
+   */
+  const rewrite =
+    preview.rewrite ??
+    (await rewriteCareerDocument(preview.profile, { deterministicOnly: true }));
+
+  const fullCvDocument = buildFullCVDocument(
+    preview.profile,
+    intelligence.headline.proposed,
+    rewrite,
+  );
+
+  /*
+   * An ungrounded document is not shown to the person it describes.
+   *
+   * `grounded` is false when the rewrite gate refused repeatedly, which
+   * usually means the source itself was parsed badly. The page falls back to
+   * the existing gated CV artifact, which shows one role and sells the rest —
+   * a smaller offer, and an honest one. Publishing a CV we are not confident
+   * in, to the person whose career it describes, is the one outcome worth
+   * losing the sale over.
+   */
+  const fullCv = fullCvDocument.grounded ? toShowroomFullCV(fullCvDocument) : null;
+
+  /*
+   * The art direction, derived rather than stored.
+   *
+   * Deterministic from the persona and the person's own career themes, so it
+   * is the same page on every visit whichever URL was used to reach it.
+   */
+  const theme = buildVisualTheme({
+    persona: artifacts.persona,
+    careerThemes: preview.profile.inferred.careerThemes,
+    seed: preview.profile.identity.name ?? preview.token,
+  });
+
+  const data: CareerPreviewData = {
+    token: preview.token,
+    firstName,
+    // Validated here so no tile has to decide. A title that classifies as a
+    // place or a competency is omitted; the profile tile falls back to the
+    // career domain rather than printing something false beside their face.
+    displayTitle: isUsableJobTitle(preview.profile.identity.currentTitle)
+      ? preview.profile.identity.currentTitle
+      : null,
+    profileImageUrl: preview.profile.identity.profileImageUrl,
+    theme,
+    artifacts,
+    /** Null when the rewrite did not pass its gate. The page falls back. */
+    fullCv,
+    watermarkLabel: previewWatermarkLabel(),
+    note: buildPersonalNote(preview.profile, preview.analysis, firstName),
+    hero: buildHeroCopy(preview.profile, preview.analysis, firstName),
+    snapshot: {
+      years: preview.profile.inferred.yearsExperience,
+      roles: preview.profile.experience.length,
+      skills: preview.profile.skills.length,
+      themes: preview.profile.inferred.careerThemes.map((label) => ({
+        en: label,
+        ar: themeLabel(label, "ar"),
+      })),
+      // A "strength" is a dimension actually doing its job, not a flattering
+      // count of everything measured.
+      strengthCount: preview.analysis.dimensions.filter(
+        (dimension) => dimension.percentage >= 60,
+      ).length,
+      opportunityCount: preview.analysis.opportunities.length,
+    },
+    /*
+     * Narrowed here, at the only boundary that matters.
+     *
+     * `intelligence` and `preview.analysis` stay whole on the server — the
+     * artifacts above are built from them — and only the handful of fields
+     * the page renders crosses into the client component.
+     */
+    presence: toShowroomPresence(preview.analysis),
+    intelligence: toShowroomIntelligence(intelligence),
+    offer: toShowroomOffer(preview.offer),
+    packages,
+    cvUnlockPackage: packages.find((entry) => entry.id === "cv_unlock") ?? null,
+    purchasedPackageIds,
+    primaryPackage:
+      packages.find((entry) => entry.id === preview.offer?.primaryOffer) ?? null,
+    secondaryPackage:
+      packages.find((entry) => entry.id === preview.offer?.secondaryOffer) ?? null,
+    preferredLocale: preview.locale,
+  };
+
+  return <CareerPreviewExperience {...data} />;
+}
