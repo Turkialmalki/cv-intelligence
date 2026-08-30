@@ -37,14 +37,47 @@ const config: Config = {
           low: "#8591aa",
           positive: "#12a672",
         },
+
+        /*
+         * The Career Intelligence palette.
+         *
+         * Deliberately additive rather than a redefinition of `accent`. The
+         * report and scan surfaces are an established blue product and are
+         * not part of this brief; repainting them by editing the shared ramp
+         * would be a regression dressed as a refactor.
+         */
+        canvas: {
+          /* Warm off-white. Pure #fff is reserved for surfaces that sit on it. */
+          50: "#fbfaf9",
+          100: "#f6f4f1",
+          200: "#efece7",
+          300: "#e4dfd8",
+        },
+        brand: {
+          50: "#f2f1fe",
+          100: "#e8e6fd",
+          200: "#d4d0fb",
+          300: "#b4acf7",
+          400: "#8e80f1",
+          500: "#6d59e8",
+          600: "#5b3fdb",
+          700: "#4d31c0",
+          800: "#412b9d",
+          900: "#38287d",
+          950: "#211748",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
         arabic: ["var(--font-arabic)", "system-ui", "sans-serif"],
+        serif: ["var(--font-serif)", "Georgia", "serif"],
       },
       boxShadow: {
         card: "0 1px 2px rgba(15,18,25,0.04), 0 8px 24px -12px rgba(15,18,25,0.12)",
         lift: "0 2px 4px rgba(15,18,25,0.04), 0 24px 48px -24px rgba(15,18,25,0.22)",
+        /* For the A4 sheet and the browser frame, which must read as objects. */
+        sheet:
+          "0 1px 1px rgba(15,18,25,0.04), 0 8px 16px -8px rgba(15,18,25,0.10), 0 32px 64px -32px rgba(15,18,25,0.28)",
       },
       borderRadius: {
         xl: "14px",

@@ -1,0 +1,23 @@
+# pnpm blocks dependency build scripts by default, which is the right default:
+# a postinstall script runs arbitrary code from the network at install time.
+# Each package below is an explicit decision rather than a blanket approval.
+allowBuilds:
+  # Fetches the platform-native esbuild binary. Vitest and tsx are both built
+  # on it, so without this the test suite and the inspect script cannot run.
+  esbuild: true
+
+  # Next.js uses sharp for image optimisation in production builds; its
+  # install step fetches the libvips binaries it links against.
+  sharp: true
+
+  # Native resolver binding used by the ESLint import plugin that
+  # eslint-config-next pulls in. Linting degrades without it.
+  unrs-resolver: true
+
+  # node-canvas, an OPTIONAL dependency of unpdf used only to rasterise PDF
+  # pages to images. This app extracts text and never renders a page, so the
+  # build is declined — approving it would require cairo, pango and libjpeg to
+  # be present on every machine and CI runner that installs this project.
+  # If PDF page images are ever wanted, flip this to true and document the
+  # system packages alongside it.
+  canvas: false

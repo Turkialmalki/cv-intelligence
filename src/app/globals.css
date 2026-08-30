@@ -145,3 +145,232 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Career Intelligence surfaces
+   --------------------------------------------------------------------------
+   The public preview is an editorial page, not a dashboard, so what it needs
+   from CSS is paper, frames and rules rather than another card variant. These
+   are scoped to the career experience and do not touch the report surfaces.
+   ========================================================================== */
+
+@layer components {
+  /* Wider than .container-page: the preview is meant to use the canvas. */
+  .container-wide {
+    @apply mx-auto w-full max-w-[1240px] px-5 sm:px-8 lg:px-12;
+  }
+
+  /* Measure-limited column for anything that is read as prose. */
+  .container-reading {
+    @apply mx-auto w-full max-w-[720px] px-5 sm:px-8;
+  }
+
+  /*
+   * A sheet of paper. Used for the CV, which has to read as a document the
+   * person could print — squared corners, real margins, no card chrome.
+   */
+  .sheet {
+    @apply bg-white shadow-sheet;
+    border-radius: 4px;
+  }
+
+  .rule {
+    @apply h-px w-full bg-ink-200/80;
+  }
+
+  .eyebrow-brand {
+    @apply text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600;
+  }
+
+  [dir="rtl"] .eyebrow-brand {
+    @apply tracking-normal;
+  }
+
+  .btn-brand {
+    @apply btn bg-brand-600 text-white hover:bg-brand-700 active:scale-[0.985];
+    box-shadow:
+      0 1px 2px rgba(65, 43, 157, 0.24),
+      0 14px 32px -14px rgba(65, 43, 157, 0.65);
+  }
+}
+
+/*
+ * The lock veil.
+ *
+ * Content below the fold of a preview fades into the page rather than sitting
+ * behind a blur. The distinction matters: nothing under this gradient is
+ * withheld content — the withheld content was never sent to the browser — so
+ * the veil is an honest visual ending rather than a paywall to defeat.
+ */
+.lock-veil {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+}
+
+/* Warm page ground for the career preview. */
+.career-ground {
+  background-color: #fbfaf9;
+  background-image:
+    radial-gradient(48rem 26rem at 12% -4rem, rgba(109, 89, 232, 0.10), transparent 65%),
+    radial-gradient(40rem 22rem at 92% 2rem, rgba(142, 128, 241, 0.07), transparent 62%);
+}
+
+/* Paper grain for the A4 sheet — barely there, but it stops the flatness. */
+.paper-edge {
+  background-image: linear-gradient(
+    to bottom,
+    rgba(15, 18, 25, 0.035),
+    transparent 12px
+  );
+}
+
+/* ==========================================================================
+   The career showroom
+   --------------------------------------------------------------------------
+   A deep ground with light, tinted and photographic cards floating on it.
+   That contrast is the whole mechanism: the previous version painted white
+   cards on an off-white page, which is why it read as a report no matter how
+   personal the words inside it were.
+
+   Every colour here comes from a CSS variable set per person by
+   `visualTheme.ts`, so a telecom engineer and an HR manager genuinely get
+   different rooms.
+   ========================================================================== */
+
+.showroom {
+  background-color: var(--sr-ground);
+  /* Two soft pools of the identity colour, so the ground is not a flat field. */
+  background-image:
+    radial-gradient(
+      52rem 30rem at 8% -6rem,
+      color-mix(in srgb, var(--sr-primary) 42%, transparent),
+      transparent 65%
+    ),
+    radial-gradient(
+      44rem 26rem at 96% 12%,
+      color-mix(in srgb, var(--sr-secondary) 26%, transparent),
+      transparent 62%
+    );
+  background-attachment: fixed;
+}
+
+/*
+ * The card entrance.
+ *
+ * Owned by CSS rather than by JavaScript so it cannot be left half-finished.
+ * `both` fill means the card is hidden through its delay and painted at the
+ * final frame afterwards, whatever else the page is doing.
+ */
+.sr-card {
+  animation: sr-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes sr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Small elements that stagger inside a card. */
+.sr-item {
+  animation: sr-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* The score meter grows from its baseline. */
+.sr-seg {
+  transform-origin: bottom;
+  animation: sr-seg 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes sr-seg {
+  from {
+    opacity: 0;
+    transform: scaleY(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+/*
+ * Reduced motion removes the delay as well as the duration.
+ *
+ * `animation-duration: 0` alone is not enough with `fill-mode: both`: the
+ * element would still sit at its `from` frame — invisible — for the whole
+ * delay before snapping in.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .sr-card,
+  .sr-item,
+  .sr-seg {
+    animation-delay: 0s !important;
+  }
+}
+
+/* Hides the scrollbar on the phone artifact gallery without disabling it. */
+.showroom ::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * Withheld content, shimmering.
+ *
+ * These bars are placeholders of a known count, not blurred text: the paid
+ * rewriting was never serialised into the page, so there is nothing here to
+ * reveal with a devtools inspector. The shimmer says "something is coming",
+ * which is true, rather than "something is hidden", which would not be.
+ */
+.shimmer-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.shimmer-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.22),
+    transparent
+  );
+  animation: shimmer 2.4s ease-in-out infinite;
+}
+
+[dir="rtl"] .shimmer-bar::after {
+  transform: translateX(100%);
+  animation-name: shimmer-rtl;
+}
+
+@keyframes shimmer-rtl {
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+/* The primary action carries a little of its own light. */
+.cta-glow {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 16px 36px -16px color-mix(in srgb, var(--sr-primary) 85%, transparent);
+}
+
+.cta-glow:hover {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 20px 44px -14px color-mix(in srgb, var(--sr-primary) 95%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer-bar::after {
+    animation: none;
+  }
+}

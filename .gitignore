@@ -9,6 +9,9 @@ yarn-debug.log*
 yarn-error.log*
 .env
 .env*.local
+# `.env*.local` does not cover a backup taken as `.env.local.bak`, and that
+# file holds the same live service-role key the real one does.
+.env*.bak
 .vercel
 *.tsbuildinfo
 next-env.d.ts.bak
@@ -16,3 +19,7 @@ coverage/
 
 # Real CVs contain PII (names, phone numbers, emails) — never commit them
 tests/fixtures/real-cvs/
+
+# QA batch inputs and outputs contain real CV data (PII)
+test-cvs/
+qa-runs/

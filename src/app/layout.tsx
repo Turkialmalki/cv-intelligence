@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Sans_Arabic, Inter } from "next/font/google";
+import { IBM_Plex_Sans_Arabic, Inter, Source_Serif_4 } from "next/font/google";
 
 import { LocaleProvider } from "@/lib/i18n/context";
 import { getAppUrl } from "@/lib/appUrl";
@@ -16,6 +16,21 @@ const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800"],
   variable: "--font-sans",
+  display: "swap",
+});
+
+/**
+ * The display face for the career artifacts.
+ *
+ * Only the CV name block, the portfolio hero and the editorial pull-quotes
+ * use it, so it is loaded at two weights. Latin only: Arabic keeps IBM Plex
+ * Sans Arabic throughout, which is a better Arabic face than any serif
+ * pairing available here.
+ */
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  variable: "--font-serif",
   display: "swap",
 });
 
@@ -67,7 +82,7 @@ export default function RootLayout({
     <html
       lang="en"
       dir="ltr"
-      className={`${inter.variable} ${plexArabic.variable}`}
+      className={`${inter.variable} ${plexArabic.variable} ${sourceSerif.variable}`}
       suppressHydrationWarning
     >
       <head>
