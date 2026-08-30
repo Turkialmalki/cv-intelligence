@@ -374,3 +374,36 @@
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Printing the free preview
+ *
+ * The showroom renders the whole rebuilt CV, and sells the ability to take it
+ * away. Print is one of the ways it leaves — "Save as PDF" from the print
+ * dialog produces exactly the finished document the export endpoint is there
+ * to gate — so the preview is replaced on paper rather than merely watermarked.
+ *
+ * This is a stylesheet, so it is defeatable, and that is understood: the real
+ * boundary is the entitlement check on the export route. What this stops is
+ * the ordinary path, which is somebody pressing Cmd-P.
+ *
+ * A `beforeprint` listener in FullCVPreview records the attempt and opens the
+ * unlock prompt. The rule below is what makes the output useless without it,
+ * since some engines print without firing that event.
+ * ------------------------------------------------------------------------ */
+@media print {
+  /* The children, not the element: a display:none parent would suppress the
+     replacement message below along with the document. */
+  [data-cv-preview="true"] > * {
+    display: none !important;
+  }
+
+  [data-cv-preview="true"]::after {
+    content: "This CV is a preview. Unlock it to download the full document.";
+    display: block !important;
+    padding: 4rem 2rem;
+    font-family: system-ui, sans-serif;
+    font-size: 14pt;
+    text-align: center;
+  }
+}
